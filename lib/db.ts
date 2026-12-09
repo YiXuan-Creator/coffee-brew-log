@@ -178,7 +178,7 @@ const SEED_GRINDERS_AND_SCALES: { name: string; brand: string; category: 'grinde
 // 已經有資料的手機會只跑缺的那幾段，資料不會被洗掉。
 // =====================================================================
 
-const DB_VERSION = 7;
+export const DB_VERSION = 7;
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase) {
   // foreign_keys 是「每次連線」都要開的設定，所以放在版本檢查之前

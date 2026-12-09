@@ -1,12 +1,16 @@
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, View } from 'react-native';
 
 import { ActionButton, Field, ScreenScroll, Section } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { clearApiKey, getApiKey, saveApiKey } from '@/lib/bean-scan';
+import { exportBackup, pickBackupFile, restoreBackup } from '@/lib/backup';
 
 export default function SettingsScreen() {
+  const db = useSQLiteContext();
+  const [busy, setBusy] = useState(false);
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [keyInput, setKeyInput] = useState('');
@@ -44,6 +48,54 @@ export default function SettingsScreen() {
     ]);
   }
 
+  async function handleExport() {
+    setBusy(true);
+    try {
+      await exportBackup(db);
+    } catch (e) {
+      Alert.alert('匯出失敗', e instanceof Error ? e.message : '發生未知錯誤');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleImport() {
+    setBusy(true);
+    try {
+      const data = await pickBackupFile();
+      if (!data) return;
+      const beans = data.tables.coffee_beans?.length ?? 0;
+      const logs = data.tables.brew_logs?.length ?? 0;
+      const photos = Object.keys(data.photos ?? {}).length;
+      Alert.alert(
+        '匯入備份',
+        `備份內容：${beans} 支豆子、${logs} 筆沖煮紀錄、${photos} 張照片。\n\n匯入會「取代」這支手機上目前的所有資料，無法復原。要繼續嗎？`,
+        [
+          { text: '取消', style: 'cancel' },
+          {
+            text: '取代並匯入',
+            style: 'destructive',
+            onPress: async () => {
+              setBusy(true);
+              try {
+                await restoreBackup(db, data);
+                Alert.alert('匯入完成', '資料已經搬過來了。回到各分頁就能看到。');
+              } catch (e) {
+                Alert.alert('匯入失敗', e instanceof Error ? e.message : '發生未知錯誤');
+              } finally {
+                setBusy(false);
+              }
+            },
+          },
+        ],
+      );
+    } catch (e) {
+      Alert.alert('讀取失敗', e instanceof Error ? e.message : '發生未知錯誤');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const showForm = loaded && (!apiKey || editing);
 
   return (
@@ -79,6 +131,14 @@ export default function SettingsScreen() {
             ) : null}
           </View>
         ) : null}
+      </Section>
+
+      <Section title="資料備份與搬移">
+        <ThemedText type="caption">
+          備份會把所有豆子、紀錄、器材和照片存成一個檔案，可以傳到雲端硬碟或通訊軟體，換手機或重裝後再匯入。不含 API Key。
+        </ThemedText>
+        <ActionButton title="匯出備份" variant="soft" disabled={busy} onPress={handleExport} />
+        <ActionButton title="匯入備份（取代目前資料）" variant="neutral" disabled={busy} onPress={handleImport} />
       </Section>
 
       <Section title="隱私說明">
