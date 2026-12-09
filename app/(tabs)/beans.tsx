@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native';
 import { ActionButton, ScreenScroll, Segmented, cardStyle } from '@/components/form';
 import { PhotoThumb } from '@/components/photo-strip';
 import { ThemedText } from '@/components/themed-text';
-import { getBeansWithStock, type BeanWithStock } from '@/lib/db';
+import { getBeansWithStock, hasStockData, stockOf, type BeanWithStock } from '@/lib/db';
 import { formatNumber } from '@/lib/format';
 
 export default function BeansScreen() {
@@ -41,7 +41,7 @@ export default function BeansScreen() {
       ) : null}
 
       {beans.map((bean) => {
-        const stock = bean.purchased_g - bean.used_g;
+        const stock = stockOf(bean);
         const repurchases = Math.max(bean.purchase_count - 1, 0);
         return (
           <Pressable
@@ -60,12 +60,20 @@ export default function BeansScreen() {
             <ThemedText style={{ opacity: 0.7 }}>
               {[bean.process, bean.roast_level].filter(Boolean).join('・')}
             </ThemedText>
-            {bean.purchase_count === 0 ? (
+            {!hasStockData(bean) ? (
               <ThemedText style={{ opacity: 0.7 }}>尚未登錄購買</ThemedText>
             ) : (
               <ThemedText>
-                庫存約 {formatNumber(stock)} g（累計購買 {formatNumber(bean.purchased_g)} g
-                {repurchases > 0 ? `，回購 ${repurchases} 次` : ''}）
+                庫存約 {formatNumber(stock)} g
+                {bean.purchase_count > 0 || bean.adjustment_count > 0
+                  ? `（${[
+                      bean.purchase_count > 0 ? `累計購買 ${formatNumber(bean.purchased_g)} g` : '',
+                      repurchases > 0 ? `回購 ${repurchases} 次` : '',
+                      bean.adjustment_count > 0 ? '含手動校正' : '',
+                    ]
+                      .filter(Boolean)
+                      .join('，')}）`
+                  : ''}
                 {stock <= 0 && view === 'active' ? '　已用完，可封存' : ''}
               </ThemedText>
             )}

@@ -10,15 +10,18 @@ import {
   addBrewLog,
   addMethod,
   getActiveBeans,
+  getBean,
   getEquipment,
   getEquipmentList,
   getMethods,
+  hasStockData,
   updateBrewLog,
   type BeanWithStock,
   type BrewInput,
   type BrewLogDetail,
   type BrewMethod,
   type Equipment,
+  stockOf,
   type FlavorKey,
 } from '@/lib/db';
 import { formatNumber, parseOptionalNumber } from '@/lib/format';
@@ -87,12 +90,8 @@ export function BrewForm({
     // 編輯舊紀錄時，那支豆子／器具可能已經封存，但下拉選單裡還是要看得到它
     let beanList = b;
     if (initial && !b.some((x) => x.id === initial.bean_id)) {
-      const archived = await db.getAllAsync<BeanWithStock>(
-        `SELECT *, 0 AS purchased_g, 0 AS used_g, 0 AS purchase_count, NULL AS last_purchased_at
-           FROM coffee_beans WHERE id = ?`,
-        initial.bean_id,
-      );
-      beanList = [...archived, ...b];
+      const archived = await getBean(db, initial.bean_id);
+      beanList = archived ? [archived, ...b] : b;
     }
     const equipmentList = [...equipment];
     for (const id of [initial?.equipment_id, initial?.grinder_id]) {
@@ -117,7 +116,7 @@ export function BrewForm({
   );
 
   const selectedBean = beans.find((b) => b.id === beanId);
-  const stock = selectedBean ? selectedBean.purchased_g - selectedBean.used_g : null;
+  const stock = selectedBean ? stockOf(selectedBean) : null;
 
   const doseNumber = Number(doseWeight);
   const waterWeight = doseNumber > 0 ? Math.round(doseNumber * ratio * 10) / 10 : 0;
@@ -207,8 +206,8 @@ export function BrewForm({
       />
       {selectedBean ? (
         <ThemedText style={{ opacity: 0.7 }}>
-          {selectedBean.purchase_count === 0
-            ? '這支豆子還沒有登錄購買，沒有庫存資料'
+          {!hasStockData(selectedBean)
+            ? '這支豆子還沒有登錄購買或校正，沒有庫存資料'
             : `庫存約 ${formatNumber(stock ?? 0)} g${
                 stock !== null && doseNumber > stock && !editing ? '（這杯的粉重超過庫存）' : ''
               }`}

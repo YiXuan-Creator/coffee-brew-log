@@ -31,7 +31,7 @@ import { isValidDateString, parseOptionalNumber } from '@/lib/format';
 import { deletePhotoFile, pickPhoto, type PhotoSource } from '@/lib/photos';
 
 export default function GearEditScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, category: presetCategory } = useLocalSearchParams<{ id: string; category?: string }>();
   const creating = id === 'new';
   const gearId = Number(id);
   const db = useSQLiteContext();
@@ -41,7 +41,9 @@ export default function GearEditScreen() {
   const [item, setItem] = useState<Equipment | null>(null);
 
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<EquipmentCategory>('dripper');
+  const [category, setCategory] = useState<EquipmentCategory>(
+    EQUIPMENT_CATEGORIES.find((c) => c.value === presetCategory)?.value ?? 'dripper',
+  );
   const [brand, setBrand] = useState('');
   const [price, setPrice] = useState('');
   const [purchasedAt, setPurchasedAt] = useState('');

@@ -11,19 +11,25 @@ import {
   addBean,
   addPurchase,
   countBrewLogsForBean,
+  deleteAdjustment,
   deleteBean,
   deletePurchase,
+  getAdjustments,
   getBean,
   getPurchases,
   setBeanArchived,
+  setRemainingStock,
+  stockOf,
   updateBean,
   type BeanPurchase,
   type BeanWithStock,
+  type StockAdjustment,
   type PurchaseInput,
 } from '@/lib/db';
 import {
   ROAST_LEVELS,
   formatNumber,
+  formatTime,
   isValidDateString,
   parseOptionalNumber,
   todayString,
@@ -122,6 +128,14 @@ export default function BeanScreen() {
   const [loaded, setLoaded] = useState(creating);
   const [bean, setBean] = useState<BeanWithStock | null>(null);
   const [purchases, setPurchases] = useState<BeanPurchase[]>([]);
+  const [adjustments, setAdjustments] = useState<StockAdjustment[]>([]);
+
+  // 校正庫存表單
+  const [showAdjust, setShowAdjust] = useState(false);
+  const [remainingInput, setRemainingInput] = useState('');
+  const [adjustNote, setAdjustNote] = useState('');
+  // 新增豆子時，已開封的豆子可以直接填「目前剩多少」
+  const [firstRemaining, setFirstRemaining] = useState('');
 
   const [origin, setOrigin] = useState('');
   const [roaster, setRoaster] = useState('');
@@ -175,6 +189,7 @@ export default function BeanScreen() {
         originalPhoto.current = b.photo;
       }
       setPurchases(await getPurchases(db, beanId));
+      setAdjustments(await getAdjustments(db, beanId));
       setLoaded(true);
     },
     [db, beanId],
@@ -284,8 +299,15 @@ export default function BeanScreen() {
         purchase = readPurchase(firstPurchase);
         if (purchase === null) return;
       }
+      const remaining = parseOptionalNumber(firstRemaining);
+      if (remaining !== null && (Number.isNaN(remaining) || remaining < 0)) {
+        Alert.alert('目前剩餘不正確', '請輸入 0 或以上的數字 (g)，或留空');
+        return;
+      }
       const newId = await addBean(db, beanInput());
       if (purchase) await addPurchase(db, newId, purchase);
+      // 已開封的豆子：購買重量是袋上標示的淨重，實際剩餘用校正補上差額
+      if (remaining !== null) await setRemainingStock(db, newId, remaining, '新增豆子時填寫目前剩餘');
       savedRef.current = true;
       router.back();
       return;
@@ -318,6 +340,43 @@ export default function BeanScreen() {
         },
       },
     ]);
+  }
+
+  async function handleAdjust() {
+    const actual = parseOptionalNumber(remainingInput);
+    if (actual === null || Number.isNaN(actual) || actual < 0) {
+      Alert.alert('重量不正確', '請輸入現在實際剩餘的重量（0 或以上的數字，單位克）');
+      return;
+    }
+    const delta = await setRemainingStock(db, beanId, actual, adjustNote);
+    setRemainingInput('');
+    setAdjustNote('');
+    setShowAdjust(false);
+    await load(false);
+    Alert.alert(
+      delta === 0 ? '不需要校正' : '已校正',
+      delta === 0
+        ? `目前算出來就是 ${formatNumber(actual)} g，和你輸入的一樣。`
+        : `庫存已校正為 ${formatNumber(actual)} g（記了一筆 ${delta > 0 ? '+' : ''}${formatNumber(delta)} g）。`,
+    );
+  }
+
+  function confirmDeleteAdjustment(a: StockAdjustment) {
+    Alert.alert(
+      '撤銷這筆校正？',
+      `${a.delta_g > 0 ? '+' : ''}${formatNumber(a.delta_g)} g。撤銷後庫存會回到沒有這筆校正的數字。`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '撤銷',
+          style: 'destructive',
+          onPress: async () => {
+            await deleteAdjustment(db, a.id);
+            await load(false);
+          },
+        },
+      ],
+    );
   }
 
   async function handleArchive(archived: boolean) {
@@ -362,7 +421,14 @@ export default function BeanScreen() {
     );
   }
 
-  const stock = bean ? bean.purchased_g - bean.used_g : 0;
+  const stock = bean ? stockOf(bean) : 0;
+  const hasStock = !!bean && (bean.purchase_count > 0 || bean.adjustment_count > 0);
+  // 填到一半先預告：會記多少差額
+  const typedRemaining = parseOptionalNumber(remainingInput);
+  const previewDelta =
+    typedRemaining !== null && !Number.isNaN(typedRemaining) && typedRemaining >= 0
+      ? Math.round((typedRemaining - stock) * 10) / 10
+      : null;
 
   return (
     <ScreenScroll edges={[]}>
@@ -370,13 +436,44 @@ export default function BeanScreen() {
 
       {bean && !creating ? (
         <View style={cardStyle}>
-          <ThemedText type="subtitle">
-            庫存約 {bean.purchase_count === 0 ? '—' : `${formatNumber(stock)} g`}
-          </ThemedText>
+          <ThemedText type="subtitle">庫存約 {hasStock ? `${formatNumber(stock)} g` : '—'}</ThemedText>
           <ThemedText style={{ opacity: 0.7 }}>
-            累計購買 {formatNumber(bean.purchased_g)} g　已沖煮用掉 {formatNumber(bean.used_g)} g
+            累計購買 {formatNumber(bean.purchased_g)} g
+            {bean.adjustment_count > 0
+              ? `　手動校正 ${bean.adjusted_g > 0 ? '+' : ''}${formatNumber(bean.adjusted_g)} g`
+              : ''}
+            　已沖煮用掉 {formatNumber(bean.used_g)} g
           </ThemedText>
           {bean.is_archived ? <ThemedText>已封存（{bean.archived_at} UTC）</ThemedText> : null}
+
+          {showAdjust ? (
+            <View style={{ gap: 12, marginTop: 8 }}>
+              <Field
+                label="現在實際剩餘 (g)"
+                value={remainingInput}
+                onChangeText={setRemainingInput}
+                placeholder="用電子秤秤一下，不含袋子"
+                keyboardType="decimal-pad"
+              />
+              {previewDelta !== null ? (
+                <ThemedText style={{ opacity: 0.7 }}>
+                  {previewDelta === 0
+                    ? '和目前庫存一樣，不需要校正'
+                    : `目前算出約 ${formatNumber(stock)} g，會記一筆 ${previewDelta > 0 ? '+' : ''}${formatNumber(previewDelta)} g 的校正`}
+                </ThemedText>
+              ) : null}
+              <Field
+                label="備註（可留空）"
+                value={adjustNote}
+                onChangeText={setAdjustNote}
+                placeholder="例如 已開封、送人一些"
+              />
+              <ActionButton title="套用校正" onPress={handleAdjust} />
+              <ActionButton title="取消" variant="neutral" onPress={() => setShowAdjust(false)} />
+            </View>
+          ) : (
+            <ActionButton title="校正庫存（秤重後更新）" variant="neutral" onPress={() => setShowAdjust(true)} />
+          )}
         </View>
       ) : null}
 
@@ -478,6 +575,13 @@ export default function BeanScreen() {
             填了重量才會記錄，之後才算得出庫存。也可以晚點再到豆子詳情頁補。
           </ThemedText>
           <PurchaseFields value={firstPurchase} onChange={setFirstPurchase} />
+          <Field
+            label="目前實際剩餘 (g)（已開封的豆子才填，可留空）"
+            value={firstRemaining}
+            onChangeText={setFirstRemaining}
+            placeholder="例如 袋上寫 200 g，實際只剩 120"
+            keyboardType="decimal-pad"
+          />
         </>
       ) : null}
 
@@ -498,6 +602,23 @@ export default function BeanScreen() {
               <ActionButton title="刪除" variant="neutral" onPress={() => confirmDeletePurchase(p)} />
             </View>
           ))}
+
+          {adjustments.length > 0 ? (
+            <>
+              <ThemedText type="subtitle">庫存校正紀錄</ThemedText>
+              {adjustments.map((a) => (
+                <View key={a.id} style={cardStyle}>
+                  <ThemedText type="defaultSemiBold">
+                    {a.delta_g > 0 ? '+' : ''}
+                    {formatNumber(a.delta_g)} g
+                  </ThemedText>
+                  {a.note ? <ThemedText>{a.note}</ThemedText> : null}
+                  <ThemedText style={{ opacity: 0.6, fontSize: 13 }}>{formatTime(a.created_at)}</ThemedText>
+                  <ActionButton title="撤銷" variant="neutral" onPress={() => confirmDeleteAdjustment(a)} />
+                </View>
+              ))}
+            </>
+          ) : null}
 
           {showRepurchase ? (
             <View style={{ gap: 12 }}>
