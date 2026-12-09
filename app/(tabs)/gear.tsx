@@ -58,22 +58,36 @@ export default function GearScreen() {
           onPress={() => router.push(`/gear/list/${g.key}` as Href)}
           style={({ pressed }) => [
             cardStyle,
-            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 22 },
+            { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 },
             pressed && { opacity: 0.7 },
           ]}
         >
-          <ThemedText type="subtitle">{g.title}</ThemedText>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <ThemedText style={{ opacity: 0.7 }}>{g.active} 件</ThemedText>
-            <ThemedText style={{ opacity: 0.5 }}>›</ThemedText>
+          <View
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 14,
+              backgroundColor: theme.primarySoft,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <ThemedText style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', color: theme.primary }}>
+              {g.active}
+            </ThemedText>
           </View>
+          <View style={{ flex: 1 }}>
+            <ThemedText type="subtitle">{g.title}</ThemedText>
+            <ThemedText type="caption">使用中 {g.active} 件</ThemedText>
+          </View>
+          <ThemedText style={{ color: theme.muted, fontSize: 22 }}>›</ThemedText>
         </Pressable>
       ))}
 
       <ActionButton title="新增器材" onPress={() => router.push('/gear/new' as Href)} />
       <ActionButton
         title="沖煮方式管理"
-        variant="neutral"
+        variant="soft"
         onPress={() => router.push('/gear/methods' as Href)}
       />
     </ScreenScroll>

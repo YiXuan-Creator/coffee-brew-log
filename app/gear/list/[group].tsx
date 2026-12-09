@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ActionButton, Segmented, useCardStyle } from '@/components/form';
 import { PhotoThumb } from '@/components/photo-strip';
 import { ThemedText } from '@/components/themed-text';
+import { useTheme } from '@/hooks/use-theme';
 import {
   EQUIPMENT_CATEGORIES,
   GEAR_GROUPS,
@@ -38,14 +39,12 @@ function GearCard({
   onPress: () => void;
 }) {
   const cardStyle = useCardStyle();
+  const theme = useTheme();
   const drag = useReorderableDrag();
-  const subtitle = [
+  const tags = [
     showCategory ? categoryLabel(item.category) : null,
     item.is_consumable ? '耗材' : null,
-    item.brand,
-  ]
-    .filter(Boolean)
-    .join('・');
+  ].filter(Boolean) as string[];
 
   return (
     <Pressable
@@ -59,11 +58,34 @@ function GearCard({
       ]}
     >
       {cover ? <PhotoThumb filename={cover} size={64} /> : null}
-      <View style={{ flex: 1, gap: 4 }}>
-        <ThemedText type="defaultSemiBold">{item.name}</ThemedText>
-        {subtitle !== '' ? <ThemedText>{subtitle}</ThemedText> : null}
-        {item.price !== null ? (
-          <ThemedText style={{ opacity: 0.7 }}>${formatNumber(item.price)}</ThemedText>
+      <View style={{ flex: 1, gap: 2 }}>
+        <ThemedText type="defaultSemiBold" numberOfLines={2}>
+          {item.name}
+        </ThemedText>
+        {item.brand ? <ThemedText type="caption">{item.brand}</ThemedText> : null}
+        {tags.length > 0 || item.price !== null ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+            {tags.map((t) => (
+              <View
+                key={t}
+                style={{
+                  backgroundColor: theme.primarySoft,
+                  borderRadius: 99,
+                  paddingHorizontal: 9,
+                  paddingVertical: 2,
+                }}
+              >
+                <ThemedText type="caption" style={{ color: theme.primary }}>
+                  {t}
+                </ThemedText>
+              </View>
+            ))}
+            {item.price !== null ? (
+              <ThemedText type="caption" style={{ alignSelf: 'center' }}>
+                ${formatNumber(item.price)}
+              </ThemedText>
+            ) : null}
+          </View>
         ) : null}
       </View>
     </Pressable>
@@ -133,7 +155,7 @@ export default function GearListScreen() {
               ]}
             />
             {items.length > 1 ? (
-              <ThemedText style={{ opacity: 0.6 }}>長按卡片，拖曳就能調整順序。</ThemedText>
+              <ThemedText type="caption">長按卡片，拖曳就能調整順序。</ThemedText>
             ) : null}
           </View>
         }
