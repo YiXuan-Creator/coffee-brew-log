@@ -22,6 +22,7 @@ const MAPPING = {
   'clock.fill': 'history',
   'shippingbox.fill': 'inventory-2',
   'wrench.and.screwdriver.fill': 'build',
+  'gearshape.fill': 'settings',
 } as IconMapping;
 
 /**

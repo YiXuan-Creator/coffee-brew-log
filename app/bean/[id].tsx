@@ -1,12 +1,12 @@
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 
 import { ActionButton, Field, OptionPicker, ScreenScroll, Section, useCardStyle } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
-import { getApiKey, saveApiKey, scanBeanBag } from '@/lib/bean-scan';
+import { getApiKey, scanBeanBag } from '@/lib/bean-scan';
 import {
   addBean,
   addPurchase,
@@ -153,12 +153,14 @@ export default function BeanScreen() {
 
   // 拍照辨識
   const [apiKey, setApiKey] = useState<string | null>(null);
-  const [keyInput, setKeyInput] = useState('');
   const [scanning, setScanning] = useState(false);
 
-  useEffect(() => {
-    getApiKey().then(setApiKey);
-  }, []);
+  // 從設定頁回來時重新讀，才看得到剛存的 Key
+  useFocusEffect(
+    useCallback(() => {
+      getApiKey().then(setApiKey);
+    }, []),
+  );
 
   // 拍了照卻沒儲存就離開：把這次新拍、還沒被資料庫採用的照片檔清掉
   useEffect(() => {
@@ -216,7 +218,7 @@ export default function BeanScreen() {
 
   async function handleScan(source: PhotoSource) {
     if (!apiKey) {
-      Alert.alert('需要 API Key', '第一次使用請先在下方貼上 Gemini API Key（可免費申請）。');
+      Alert.alert('需要 API Key', '第一次使用請先到「器材」分頁右上角的設定，貼上 Gemini API Key（可免費申請）。');
       return;
     }
     const picked = await pickPhoto(source, { forAnalysis: true });
@@ -258,13 +260,6 @@ export default function BeanScreen() {
     } finally {
       setScanning(false);
     }
-  }
-
-  async function handleSaveKey() {
-    if (keyInput.trim() === '') return;
-    await saveApiKey(keyInput);
-    setApiKey(keyInput.trim());
-    setKeyInput('');
   }
 
   async function handleSave() {
@@ -445,19 +440,10 @@ export default function BeanScreen() {
 
         {!apiKey ? (
           <View style={{ gap: 8 }}>
-            <Field
-              label="Gemini API Key（辨識功能需要）"
-              value={keyInput}
-              onChangeText={setKeyInput}
-              placeholder="AIza…"
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
             <ThemedText type="caption">
-              到 aistudio.google.com 用 Google 帳號免費產生 Key，不用綁信用卡。辨識時照片會傳到 Google 分析；免費層送出的內容可能被 Google 用來改進產品。Key 只存在這支手機裡。
+              辨識功能需要先設定 Gemini API Key（免費申請）。
             </ThemedText>
-            <ActionButton title="儲存 Key" onPress={handleSaveKey} />
+            <ActionButton title="前往設定" variant="soft" onPress={() => router.push('/settings' as Href)} />
           </View>
         ) : null}
       </View>

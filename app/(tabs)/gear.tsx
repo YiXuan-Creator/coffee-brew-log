@@ -4,11 +4,14 @@ import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { ActionButton, ScreenScroll, useCardStyle } from '@/components/form';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import { useTheme } from '@/hooks/use-theme';
 import { ThemedText } from '@/components/themed-text';
 import { GEAR_GROUPS, getEquipmentCounts } from '@/lib/db';
 
 export default function GearScreen() {
   const cardStyle = useCardStyle();
+  const theme = useTheme();
   const db = useSQLiteContext();
   const router = useRouter();
   const [counts, setCounts] = useState<Record<string, { active: number; total: number }>>({});
@@ -29,7 +32,25 @@ export default function GearScreen() {
 
   return (
     <ScreenScroll>
-      <ThemedText type="title">我的器材</ThemedText>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <ThemedText type="title">我的器材</ThemedText>
+        <Pressable
+          accessibilityLabel="設定"
+          hitSlop={8}
+          onPress={() => router.push('/settings' as Href)}
+          style={({ pressed }) => ({
+            width: 40,
+            height: 40,
+            borderRadius: 20,
+            backgroundColor: theme.primarySoft,
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: pressed ? 0.75 : 1,
+          })}
+        >
+          <IconSymbol name="gearshape.fill" size={22} color={theme.primary} />
+        </Pressable>
+      </View>
 
       {groups.map((g) => (
         <Pressable
