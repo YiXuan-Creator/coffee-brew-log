@@ -4,9 +4,9 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 
-import { ActionButton, Field, OptionPicker, ScreenScroll, cardStyle } from '@/components/form';
+import { ActionButton, Field, OptionPicker, ScreenScroll, Section, useCardStyle } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
-import { clearApiKey, getApiKey, saveApiKey, scanBeanBag } from '@/lib/bean-scan';
+import { getApiKey, saveApiKey, scanBeanBag } from '@/lib/bean-scan';
 import {
   addBean,
   addPurchase,
@@ -119,6 +119,7 @@ function PurchaseFields({
 const emptyPurchase = () => ({ date: todayString(), weight: '', price: '', shop: '', roastDate: '' });
 
 export default function BeanScreen() {
+  const cardStyle = useCardStyle();
   const { id } = useLocalSearchParams<{ id: string }>();
   const creating = id === 'new';
   const beanId = Number(id);
@@ -153,7 +154,6 @@ export default function BeanScreen() {
   // 拍照辨識
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [keyInput, setKeyInput] = useState('');
-  const [editingKey, setEditingKey] = useState(false);
   const [scanning, setScanning] = useState(false);
 
   useEffect(() => {
@@ -214,16 +214,8 @@ export default function BeanScreen() {
     if (photo && photo !== originalPhoto.current) deletePhotoFile(photo);
   }
 
-  async function handlePickPhoto(source: PhotoSource) {
-    const picked = await pickPhoto(source);
-    if (!picked) return;
-    discardCurrentPhotoIfUnsaved();
-    setPhoto(picked.filename);
-  }
-
   async function handleScan(source: PhotoSource) {
     if (!apiKey) {
-      setEditingKey(true);
       Alert.alert('需要 API Key', '第一次使用請先在下方貼上 Gemini API Key（可免費申請）。');
       return;
     }
@@ -268,23 +260,11 @@ export default function BeanScreen() {
     }
   }
 
-  function handleRemovePhoto() {
-    discardCurrentPhotoIfUnsaved();
-    setPhoto(null);
-  }
-
   async function handleSaveKey() {
     if (keyInput.trim() === '') return;
     await saveApiKey(keyInput);
     setApiKey(keyInput.trim());
     setKeyInput('');
-    setEditingKey(false);
-  }
-
-  async function handleClearKey() {
-    await clearApiKey();
-    setApiKey(null);
-    setEditingKey(false);
   }
 
   async function handleSave() {
@@ -430,53 +410,7 @@ export default function BeanScreen() {
       ? Math.round((typedRemaining - stock) * 10) / 10
       : null;
 
-  return (
-    <ScreenScroll edges={[]}>
-      <Stack.Screen options={{ title: creating ? '新增豆子' : bean?.origin ?? '豆子' }} />
-
-      {bean && !creating ? (
-        <View style={cardStyle}>
-          <ThemedText type="subtitle">庫存約 {hasStock ? `${formatNumber(stock)} g` : '—'}</ThemedText>
-          <ThemedText style={{ opacity: 0.7 }}>
-            累計購買 {formatNumber(bean.purchased_g)} g
-            {bean.adjustment_count > 0
-              ? `　手動校正 ${bean.adjusted_g > 0 ? '+' : ''}${formatNumber(bean.adjusted_g)} g`
-              : ''}
-            　已沖煮用掉 {formatNumber(bean.used_g)} g
-          </ThemedText>
-          {bean.is_archived ? <ThemedText>已封存（{bean.archived_at} UTC）</ThemedText> : null}
-
-          {showAdjust ? (
-            <View style={{ gap: 12, marginTop: 8 }}>
-              <Field
-                label="現在實際剩餘 (g)"
-                value={remainingInput}
-                onChangeText={setRemainingInput}
-                placeholder="用電子秤秤一下，不含袋子"
-                keyboardType="decimal-pad"
-              />
-              {previewDelta !== null ? (
-                <ThemedText style={{ opacity: 0.7 }}>
-                  {previewDelta === 0
-                    ? '和目前庫存一樣，不需要校正'
-                    : `目前算出約 ${formatNumber(stock)} g，會記一筆 ${previewDelta > 0 ? '+' : ''}${formatNumber(previewDelta)} g 的校正`}
-                </ThemedText>
-              ) : null}
-              <Field
-                label="備註（可留空）"
-                value={adjustNote}
-                onChangeText={setAdjustNote}
-                placeholder="例如 已開封、送人一些"
-              />
-              <ActionButton title="套用校正" onPress={handleAdjust} />
-              <ActionButton title="取消" variant="neutral" onPress={() => setShowAdjust(false)} />
-            </View>
-          ) : (
-            <ActionButton title="校正庫存（秤重後更新）" variant="neutral" onPress={() => setShowAdjust(true)} />
-          )}
-        </View>
-      ) : null}
-
+  const photoCard = (
       <View style={[cardStyle, { gap: 12 }]}>
         <ThemedText type="subtitle">豆袋照片</ThemedText>
         {photo ? (
@@ -486,7 +420,7 @@ export default function BeanScreen() {
             contentFit="contain"
           />
         ) : (
-          <ThemedText style={{ opacity: 0.7 }}>
+          <ThemedText type="caption">
             拍下豆袋正面，可以自動讀出產地、烘焙商、處理法等資訊，帶入下方欄位。
           </ThemedText>
         )}
@@ -506,26 +440,10 @@ export default function BeanScreen() {
                 <ActionButton title="選圖辨識" onPress={() => handleScan('library')} />
               </View>
             </View>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <ActionButton title="只存照片（拍照）" variant="neutral" onPress={() => handlePickPhoto('camera')} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <ActionButton title="只存照片（相簿）" variant="neutral" onPress={() => handlePickPhoto('library')} />
-              </View>
-            </View>
-            {photo ? <ActionButton title="移除照片" variant="neutral" onPress={handleRemovePhoto} /> : null}
           </>
         )}
 
-        {apiKey && !editingKey ? (
-          <View style={{ gap: 8 }}>
-            <ThemedText style={{ opacity: 0.7 }}>
-              已設定 API Key。辨識時照片會傳到 Google（Gemini）分析；Key 只存在這支手機裡。
-            </ThemedText>
-            <ActionButton title="更換／清除 API Key" variant="neutral" onPress={() => setEditingKey(true)} />
-          </View>
-        ) : (
+        {!apiKey ? (
           <View style={{ gap: 8 }}>
             <Field
               label="Gemini API Key（辨識功能需要）"
@@ -536,37 +454,57 @@ export default function BeanScreen() {
               autoCapitalize="none"
               autoCorrect={false}
             />
-            <ThemedText style={{ opacity: 0.7 }}>
+            <ThemedText type="caption">
               到 aistudio.google.com 用 Google 帳號免費產生 Key，不用綁信用卡。辨識時照片會傳到 Google 分析；免費層送出的內容可能被 Google 用來改進產品。Key 只存在這支手機裡。
             </ThemedText>
             <ActionButton title="儲存 Key" onPress={handleSaveKey} />
-            {apiKey ? (
-              <>
-                <ActionButton title="清除已存的 Key" variant="danger" onPress={handleClearKey} />
-                <ActionButton title="取消" variant="neutral" onPress={() => setEditingKey(false)} />
-              </>
-            ) : null}
           </View>
-        )}
+        ) : null}
       </View>
+  );
 
-      <Field label="產地／豆名（必填）" value={origin} onChangeText={setOrigin} />
-      <Field label="烘焙商" value={roaster} onChangeText={setRoaster} />
-      <Field label="處理法" value={process} onChangeText={setProcess} placeholder="水洗、日曬、蜜處理…" />
-      <OptionPicker
-        label="烘焙度"
-        value={roastLevel}
-        onChange={setRoastLevel}
-        noneLabel="（不選）"
-        options={ROAST_LEVELS.map((r) => ({ label: r, value: r }))}
-      />
-      <Field
-        label="備註"
-        value={notes}
-        onChangeText={setNotes}
-        multiline
-        style={{ minHeight: 80, textAlignVertical: 'top' }}
-      />
+  return (
+    <ScreenScroll edges={[]}>
+      <Stack.Screen options={{ title: creating ? '新增豆子' : bean?.origin ?? '豆子' }} />
+
+      {bean && !creating ? (
+        <View style={cardStyle}>
+          <ThemedText type="subtitle">庫存約 {hasStock ? `${formatNumber(stock)} g` : '—'}</ThemedText>
+          <ThemedText type="caption">
+            累計購買 {formatNumber(bean.purchased_g)} g
+            {bean.adjustment_count > 0
+              ? `　手動校正 ${bean.adjusted_g > 0 ? '+' : ''}${formatNumber(bean.adjusted_g)} g`
+              : ''}
+            　已沖煮用掉 {formatNumber(bean.used_g)} g
+          </ThemedText>
+          {bean.is_archived ? <ThemedText>已封存（{bean.archived_at} UTC）</ThemedText> : null}
+
+        </View>
+      ) : null}
+
+      {creating ? photoCard : null}
+
+      <Section title="豆子資訊">
+        <Field label="產地／豆名（必填）" value={origin} onChangeText={setOrigin} />
+        <Field label="烘焙商" value={roaster} onChangeText={setRoaster} />
+        <Field label="處理法" value={process} onChangeText={setProcess} placeholder="水洗、日曬、蜜處理…" />
+        <OptionPicker
+          label="烘焙度"
+          value={roastLevel}
+          onChange={setRoastLevel}
+          noneLabel="（不選）"
+          options={ROAST_LEVELS.map((r) => ({ label: r, value: r }))}
+        />
+        <Field
+          label="備註"
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          style={{ minHeight: 80, textAlignVertical: 'top' }}
+        />
+      </Section>
+
+      {!creating ? photoCard : null}
 
       {creating ? (
         <>
@@ -634,6 +572,37 @@ export default function BeanScreen() {
               onPress={() => setShowRepurchase(true)}
             />
           )}
+
+          <Section title="庫存校正">
+            {showAdjust ? (
+              <View style={{ gap: 12 }}>
+                <Field
+                  label="現在實際剩餘 (g)"
+                  value={remainingInput}
+                  onChangeText={setRemainingInput}
+                  placeholder="用電子秤秤一下，不含袋子"
+                  keyboardType="decimal-pad"
+                />
+                {previewDelta !== null ? (
+                  <ThemedText type="caption">
+                    {previewDelta === 0
+                      ? '和目前庫存一樣，不需要校正'
+                      : `目前算出約 ${formatNumber(stock)} g，會記一筆 ${previewDelta > 0 ? '+' : ''}${formatNumber(previewDelta)} g 的校正`}
+                  </ThemedText>
+                ) : null}
+                <Field
+                  label="備註（可留空）"
+                  value={adjustNote}
+                  onChangeText={setAdjustNote}
+                  placeholder="例如 已開封、送人一些"
+                />
+                <ActionButton title="套用校正" onPress={handleAdjust} />
+                <ActionButton title="取消" variant="neutral" onPress={() => setShowAdjust(false)} />
+              </View>
+            ) : (
+              <ActionButton title="校正庫存（秤重後更新）" variant="soft" onPress={() => setShowAdjust(true)} />
+            )}
+          </Section>
 
           {bean?.is_archived ? (
             <ActionButton title="取消封存（放回使用中）" variant="neutral" onPress={() => handleArchive(false)} />

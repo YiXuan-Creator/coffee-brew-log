@@ -3,11 +3,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { ActionButton, ScreenScroll, cardStyle } from '@/components/form';
+import { ActionButton, ScreenScroll, useCardStyle } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { GEAR_GROUPS, getEquipmentCounts } from '@/lib/db';
 
 export default function GearScreen() {
+  const cardStyle = useCardStyle();
   const db = useSQLiteContext();
   const router = useRouter();
   const [counts, setCounts] = useState<Record<string, { active: number; total: number }>>({});

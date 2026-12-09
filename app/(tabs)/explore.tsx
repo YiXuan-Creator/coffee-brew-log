@@ -4,12 +4,13 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { cardStyle } from '@/components/form';
+import { useCardStyle } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import { FLAVOR_FIELDS, getBrewLogs, type BrewLogDetail } from '@/lib/db';
 import { formatNumber, formatStars, formatTime } from '@/lib/format';
 
 export default function HistoryScreen() {
+  const cardStyle = useCardStyle();
   const db = useSQLiteContext();
   const router = useRouter();
   const [logs, setLogs] = useState<BrewLogDetail[]>([]);
@@ -41,7 +42,7 @@ export default function HistoryScreen() {
           return (
             <Pressable
               onPress={() => router.push(`/brew/${item.id}` as Href)}
-              style={({ pressed }) => [styles.card, pressed && { opacity: 0.7 }]}
+              style={({ pressed }) => [cardStyle, pressed && { opacity: 0.7 }]}
             >
               <ThemedText type="subtitle">
                 {item.bean_origin}
@@ -70,6 +71,5 @@ export default function HistoryScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   container: { padding: 16, gap: 12 },
-  card: { ...cardStyle },
   time: { opacity: 0.6, fontSize: 13 },
 });

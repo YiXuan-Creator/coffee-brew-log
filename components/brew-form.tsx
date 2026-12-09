@@ -3,12 +3,11 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Alert, View } from 'react-native';
 
-import { ActionButton, Field, OptionPicker, RatingInput } from '@/components/form';
+import { ActionButton, Field, OptionPicker, RatingInput, Section, useFormColors } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
 import {
   FLAVOR_FIELDS,
   addBrewLog,
-  addMethod,
   getActiveBeans,
   getBean,
   getEquipment,
@@ -45,6 +44,7 @@ export function BrewForm({
 }) {
   const db = useSQLiteContext();
   const router = useRouter();
+  const c = useFormColors();
   const editing = initial !== undefined;
 
   // ---- 下拉選單的資料 ----
@@ -77,7 +77,6 @@ export function BrewForm({
       : EMPTY_FLAVOR,
   );
   const [notes, setNotes] = useState(initial?.notes ?? '');
-  const [newMethod, setNewMethod] = useState('');
   const [ready, setReady] = useState(false); // 選項第一次讀完前先不畫畫面，避免閃一下「沒有豆子」
 
   // 每次畫面「被切回來」都重新讀選項（可能剛在別的分頁新增了豆子或器具）。
@@ -125,15 +124,6 @@ export function BrewForm({
   const ratioValues = Array.from({ length: 11 }, (_, i) => 10 + i);
   if (!ratioValues.includes(ratio)) ratioValues.push(ratio);
   ratioValues.sort((a, b) => a - b);
-
-  async function handleAddMethod() {
-    const name = newMethod.trim();
-    if (name === '') return;
-    const id = await addMethod(db, name);
-    setNewMethod('');
-    setMethods(await getMethods(db));
-    setMethodId(id);
-  }
 
   async function handleSubmit() {
     if (beanId === null) {
@@ -194,112 +184,133 @@ export function BrewForm({
   }
 
   return (
-    <View style={{ gap: 12 }}>
-      <OptionPicker
-        label="豆子"
-        value={beanId}
-        onChange={setBeanId}
-        options={beans.map((b) => ({
-          label: b.roaster ? `${b.origin}（${b.roaster}）` : b.origin,
-          value: b.id,
-        }))}
-      />
-      {selectedBean ? (
-        <ThemedText style={{ opacity: 0.7 }}>
-          {!hasStockData(selectedBean)
-            ? '這支豆子還沒有登錄購買或校正，沒有庫存資料'
-            : `庫存約 ${formatNumber(stock ?? 0)} g${
-                stock !== null && doseNumber > stock && !editing ? '（這杯的粉重超過庫存）' : ''
-              }`}
-        </ThemedText>
-      ) : null}
-
-      <OptionPicker
-        label="沖煮方式"
-        value={methodId}
-        onChange={setMethodId}
-        noneLabel="（不選）"
-        options={methods.map((m) => ({ label: m.name, value: m.id }))}
-      />
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-        <View style={{ flex: 1 }}>
-          <Field
-            placeholder="找不到？輸入新的沖煮方式"
-            value={newMethod}
-            onChangeText={setNewMethod}
-          />
-        </View>
-        <ActionButton title="加入" variant="neutral" onPress={handleAddMethod} />
-      </View>
-
-      <OptionPicker
-        label="濾杯／沖煮器具"
-        value={equipmentId}
-        onChange={setEquipmentId}
-        noneLabel="（不選）"
-        options={drippers.map((e) => ({ label: e.name, value: e.id }))}
-      />
-      <OptionPicker
-        label="磨豆機"
-        value={grinderId}
-        onChange={setGrinderId}
-        noneLabel="（不選）"
-        options={grinders.map((e) => ({ label: e.name, value: e.id }))}
-      />
-      {drippers.length === 0 && grinders.length === 0 ? (
-        <ThemedText style={{ opacity: 0.7 }}>
-          想選器具的話，先到「器具」分頁新增濾杯或磨豆機。
-        </ThemedText>
-      ) : null}
-
-      <Field
-        label="粉重 (g)"
-        value={doseWeight}
-        onChangeText={setDoseWeight}
-        placeholder="例如 15"
-        keyboardType="decimal-pad"
-      />
-      <OptionPicker
-        label="粉水比"
-        value={ratio}
-        onChange={(v) => setRatio(v ?? 15)}
-        options={ratioValues.map((r) => ({ label: `1:${r}`, value: r }))}
-      />
-      <ThemedText type="subtitle">水重：{formatNumber(waterWeight)} g</ThemedText>
-
-      <Field
-        label="水溫 (°C)"
-        value={waterTemp}
-        onChangeText={setWaterTemp}
-        placeholder="例如 92（可留空）"
-        keyboardType="decimal-pad"
-      />
-      <Field
-        label="研磨設定"
-        value={grindSetting}
-        onChangeText={setGrindSetting}
-        placeholder="例如 24 格（可留空）"
-      />
-
-      <ThemedText type="subtitle">風味評分</ThemedText>
-      <RatingInput label="總評" value={rating} onChange={setRating} />
-      {FLAVOR_FIELDS.map((f) => (
-        <RatingInput
-          key={f.key}
-          label={f.label}
-          value={flavor[f.key]}
-          onChange={(v) => setFlavor((cur) => ({ ...cur, [f.key]: v }))}
+    <View style={{ gap: 14 }}>
+      <Section title="這杯咖啡">
+        <OptionPicker
+          label="豆子"
+          value={beanId}
+          onChange={setBeanId}
+          options={beans.map((b) => ({
+            label: b.roaster ? `${b.origin}（${b.roaster}）` : b.origin,
+            value: b.id,
+          }))}
         />
-      ))}
+        {selectedBean ? (
+          <ThemedText type="caption">
+            {!hasStockData(selectedBean)
+              ? '這支豆子還沒有登錄購買或校正，沒有庫存資料'
+              : `庫存約 ${formatNumber(stock ?? 0)} g${
+                  stock !== null && doseNumber > stock && !editing ? '（這杯的粉重超過庫存）' : ''
+                }`}
+          </ThemedText>
+        ) : null}
+      </Section>
 
-      <Field
-        label="備註"
-        value={notes}
-        onChangeText={setNotes}
-        placeholder="味道、手法、心得…（可留空）"
-        multiline
-        style={{ minHeight: 80, textAlignVertical: 'top' }}
-      />
+      <Section title="沖煮設定">
+        <OptionPicker
+          label="沖煮方式"
+          value={methodId}
+          onChange={setMethodId}
+          noneLabel="（不選）"
+          options={methods.map((m) => ({ label: m.name, value: m.id }))}
+        />
+        <OptionPicker
+          label="濾杯／沖煮器具"
+          value={equipmentId}
+          onChange={setEquipmentId}
+          noneLabel="（不選）"
+          options={drippers.map((e) => ({ label: e.name, value: e.id }))}
+        />
+        <OptionPicker
+          label="磨豆機"
+          value={grinderId}
+          onChange={setGrinderId}
+          noneLabel="（不選）"
+          options={grinders.map((e) => ({ label: e.name, value: e.id }))}
+        />
+        {drippers.length === 0 && grinders.length === 0 ? (
+          <ThemedText type="caption">想選器具的話，先到「器具」分頁新增濾杯或磨豆機。</ThemedText>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Field
+              label="水溫 (°C)"
+              value={waterTemp}
+              onChangeText={setWaterTemp}
+              placeholder="例如 92"
+              keyboardType="decimal-pad"
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field
+              label="研磨設定"
+              value={grindSetting}
+              onChangeText={setGrindSetting}
+              placeholder="例如 24 格"
+            />
+          </View>
+        </View>
+      </Section>
+
+      <Section title="粉與水">
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Field
+              label="粉重 (g)"
+              value={doseWeight}
+              onChangeText={setDoseWeight}
+              placeholder="例如 15"
+              keyboardType="decimal-pad"
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <OptionPicker
+              label="粉水比"
+              value={ratio}
+              onChange={(v) => setRatio(v ?? 15)}
+              options={ratioValues.map((r) => ({ label: `1:${r}`, value: r }))}
+            />
+          </View>
+        </View>
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            backgroundColor: c.soft,
+            borderRadius: 10,
+            paddingHorizontal: 12,
+            paddingVertical: 10,
+          }}
+        >
+          <ThemedText type="caption">水重</ThemedText>
+          <ThemedText style={{ fontSize: 24, lineHeight: 32, fontWeight: '700', color: c.tint }}>
+            {formatNumber(waterWeight)} g
+          </ThemedText>
+        </View>
+      </Section>
+
+      <Section title="風味評分">
+        <RatingInput label="總評" value={rating} onChange={setRating} />
+        {FLAVOR_FIELDS.map((f) => (
+          <RatingInput
+            key={f.key}
+            label={f.label}
+            value={flavor[f.key]}
+            onChange={(v) => setFlavor((cur) => ({ ...cur, [f.key]: v }))}
+          />
+        ))}
+      </Section>
+
+      <Section title="備註">
+        <Field
+          value={notes}
+          onChangeText={setNotes}
+          placeholder="味道、手法、心得…（可留空）"
+          multiline
+          style={{ minHeight: 80, textAlignVertical: 'top' }}
+        />
+      </Section>
 
       <ActionButton title={editing ? '儲存修改' : '送出沖煮紀錄'} onPress={handleSubmit} />
     </View>

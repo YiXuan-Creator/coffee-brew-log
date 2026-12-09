@@ -9,7 +9,7 @@ import ReorderableList, {
 } from 'react-native-reorderable-list';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ActionButton, Segmented, cardStyle } from '@/components/form';
+import { ActionButton, Segmented, useCardStyle } from '@/components/form';
 import { PhotoThumb } from '@/components/photo-strip';
 import { ThemedText } from '@/components/themed-text';
 import {
@@ -37,6 +37,7 @@ function GearCard({
   showCategory: boolean;
   onPress: () => void;
 }) {
+  const cardStyle = useCardStyle();
   const drag = useReorderableDrag();
   const subtitle = [
     showCategory ? categoryLabel(item.category) : null,

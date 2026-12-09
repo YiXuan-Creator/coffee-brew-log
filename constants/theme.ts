@@ -5,27 +5,44 @@
 
 import { Platform } from 'react-native';
 
-const tintColorLight = '#0a7ea4';
-const tintColorDark = '#fff';
-
-export const Colors = {
-  light: {
-    text: '#11181C',
-    background: '#fff',
-    tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
-    tabIconSelected: tintColorLight,
-  },
-  dark: {
-    text: '#ECEDEE',
-    background: '#151718',
-    tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
-  },
+// 暖色手沖咖啡館風：淺色＝奶油＋焦糖，深色＝深烘焙。
+const light = {
+  text: '#3B2A20',
+  background: '#F6EFE6',
+  card: '#FFFBF5',
+  input: '#F6EFE6',
+  muted: '#8A7667',
+  border: '#E6D9C8',
+  primary: '#9A5A32',
+  primarySoft: '#F0DFCB',
+  onPrimary: '#FFFFFF',
+  danger: '#B3412F',
+  tint: '#9A5A32',
+  icon: '#8A7667',
+  tabIconDefault: '#8A7667',
+  tabIconSelected: '#9A5A32',
 };
+
+const dark: typeof light = {
+  text: '#F3E8DB',
+  background: '#1C1511',
+  card: '#2A201A',
+  input: '#1C1511',
+  muted: '#A99888',
+  border: '#43362C',
+  primary: '#D58F5C',
+  primarySoft: '#3A2B20',
+  onPrimary: '#1C1511',
+  danger: '#E0705C',
+  tint: '#D58F5C',
+  icon: '#A99888',
+  tabIconDefault: '#A99888',
+  tabIconSelected: '#D58F5C',
+};
+
+export const Colors = { light, dark };
+
+export const Radius = { sm: 10, md: 14, lg: 16 } as const;
 
 export const Fonts = Platform.select({
   ios: {
