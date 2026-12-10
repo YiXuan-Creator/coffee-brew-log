@@ -8,6 +8,50 @@ export const getApiKey = () => SecureStore.getItemAsync(KEY_NAME);
 export const saveApiKey = (key: string) => SecureStore.setItemAsync(KEY_NAME, key.trim());
 export const clearApiKey = () => SecureStore.deleteItemAsync(KEY_NAME);
 
+// ---- 辨識來源：Gemini（雲端）或 LM Studio（你自己電腦上的模型）----
+export type ScanProvider = 'gemini' | 'lmstudio';
+const PROVIDER_KEY = 'scan_provider';
+const LM_URL_KEY = 'lmstudio_url';
+const LM_MODEL_KEY = 'lmstudio_model';
+
+export async function getProvider(): Promise<ScanProvider> {
+  return (await SecureStore.getItemAsync(PROVIDER_KEY)) === 'lmstudio' ? 'lmstudio' : 'gemini';
+}
+export const setProvider = (p: ScanProvider) => SecureStore.setItemAsync(PROVIDER_KEY, p);
+
+// 網址只留 http(s)://主機:埠號。使用者常會多貼結尾的 / 或 /v1，這裡一併清掉。
+export function normalizeBaseUrl(input: string) {
+  let url = input.trim();
+  if (url === '') return '';
+  if (!/^https?:\/\//i.test(url)) url = `http://${url}`;
+  return url.replace(/\/+$/, '').replace(/\/v1$/i, '');
+}
+
+export async function getLmStudio() {
+  return {
+    url: (await SecureStore.getItemAsync(LM_URL_KEY)) ?? '',
+    model: (await SecureStore.getItemAsync(LM_MODEL_KEY)) ?? '',
+  };
+}
+export async function saveLmStudio(url: string, model: string) {
+  await SecureStore.setItemAsync(LM_URL_KEY, normalizeBaseUrl(url));
+  await SecureStore.setItemAsync(LM_MODEL_KEY, model.trim());
+}
+
+export type ScanConfig =
+  | { provider: 'gemini'; apiKey: string }
+  | { provider: 'lmstudio'; baseUrl: string; model: string };
+
+// 目前選的辨識來源如果還沒設定完整就回傳 null，畫面會引導使用者去設定頁
+export async function getScanConfig(): Promise<ScanConfig | null> {
+  if ((await getProvider()) === 'lmstudio') {
+    const { url, model } = await getLmStudio();
+    return url ? { provider: 'lmstudio', baseUrl: url, model } : null;
+  }
+  const apiKey = await getApiKey();
+  return apiKey ? { provider: 'gemini', apiKey } : null;
+}
+
 // 依序嘗試這幾個模型。第一個是穩定版、支援圖片、有免費層的輕量模型，讀包裝袋文字綽綽有餘；
 // 如果它不存在（HTTP 404，例如 Google 日後下架了），就自動改用下一個。
 // 想換模型只要改這個清單。
@@ -140,10 +184,94 @@ async function callModel(model: string, imageBase64: string, apiKey: string): Pr
   return text;
 }
 
-export async function scanBeanBag(imageBase64: string, apiKey: string): Promise<ScanResult> {
+// ---- LM Studio（OpenAI 相容 API）----
+// 本機模型比雲端慢很多，逾時放寬到兩分鐘。
+async function callLmStudio(
+  baseUrl: string,
+  model: string,
+  imageBase64: string,
+): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120_000);
+
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        // 沒填模型名稱就不送 model，LM Studio 會用目前載入的那個
+        ...(model ? { model } : {}),
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: PROMPT },
+              { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${imageBase64}` } },
+            ],
+          },
+        ],
+        temperature: 0,
+        max_tokens: 1024,
+        stream: false,
+      }),
+      signal: controller.signal,
+    });
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') {
+      throw new Error('LM Studio 兩分鐘內沒有回應，模型可能太大或還在載入，請稍後再試');
+    }
+    throw new Error(
+      '連不到 LM Studio。請確認：電腦和手機在同一個 Wi-Fi、LM Studio 的伺服器已啟動並開啟「在區域網路提供服務」、網址正確',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!res.ok) {
+    let message = '';
+    try {
+      const body = await res.json();
+      message = body?.error?.message ?? body?.error ?? '';
+      if (typeof message !== 'string') message = JSON.stringify(message);
+    } catch {
+      // 回應不是 JSON 就只顯示狀態碼
+    }
+    throw new Error(`LM Studio 回報錯誤（${res.status}）${message ? `：${message}` : ''}`);
+  }
+
+  const data = await res.json();
+  const text: string = data?.choices?.[0]?.message?.content ?? '';
+  if (text.trim() === '') throw new Error('模型沒有回覆內容，請換張照片或換個模型再試一次');
+  return text;
+}
+
+// 設定頁的「測試連線」：列出 LM Studio 上的模型
+export async function testLmStudio(baseUrl: string): Promise<string[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const res = await fetch(`${normalizeBaseUrl(baseUrl)}/v1/models`, { signal: controller.signal });
+    if (!res.ok) throw new Error(`伺服器回應 ${res.status}`);
+    const data = await res.json();
+    return (data?.data ?? []).map((m: { id: string }) => m.id);
+  } catch (e) {
+    if (e instanceof Error && /^伺服器回應/.test(e.message)) throw e;
+    throw new Error(
+      '連不到。請確認電腦和手機在同一個 Wi-Fi、LM Studio 伺服器已啟動並開啟「在區域網路提供服務」、網址正確',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function scanBeanBag(imageBase64: string, config: ScanConfig): Promise<ScanResult> {
+  if (config.provider === 'lmstudio') {
+    return parseScanReply(await callLmStudio(config.baseUrl, config.model, imageBase64));
+  }
   for (const model of MODELS) {
     try {
-      return parseScanReply(await callModel(model, imageBase64, apiKey));
+      return parseScanReply(await callModel(model, imageBase64, config.apiKey));
     } catch (e) {
       if (e instanceof ModelNotFound) continue; // 這個模型不存在，試下一個
       throw e;

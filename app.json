@@ -49,6 +49,14 @@
           "cameraPermission": "拍攝豆袋與器材照片時需要使用相機",
           "photosPermission": "從相簿選擇豆袋與器材照片時需要讀取相簿"
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
       ]
     ],
     "experiments": {

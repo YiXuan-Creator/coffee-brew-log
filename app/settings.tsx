@@ -3,9 +3,19 @@ import { useCallback, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, View } from 'react-native';
 
-import { ActionButton, Field, ScreenScroll, Section } from '@/components/form';
+import { ActionButton, Field, ScreenScroll, Section, Segmented } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
-import { clearApiKey, getApiKey, saveApiKey } from '@/lib/bean-scan';
+import {
+  clearApiKey,
+  getApiKey,
+  getLmStudio,
+  getProvider,
+  saveApiKey,
+  saveLmStudio,
+  setProvider as saveProvider,
+  testLmStudio,
+  type ScanProvider,
+} from '@/lib/bean-scan';
 import { exportBackup, pickBackupFile, restoreBackup } from '@/lib/backup';
 
 export default function SettingsScreen() {
@@ -15,11 +25,17 @@ export default function SettingsScreen() {
   const [loaded, setLoaded] = useState(false);
   const [keyInput, setKeyInput] = useState('');
   const [editing, setEditing] = useState(false);
+  const [provider, setProvider] = useState<ScanProvider>('gemini');
+  const [lmUrl, setLmUrl] = useState('');
+  const [lmModel, setLmModel] = useState('');
 
   useFocusEffect(
     useCallback(() => {
-      getApiKey().then((k) => {
+      Promise.all([getApiKey(), getProvider(), getLmStudio()]).then(([k, p, lm]) => {
         setApiKey(k);
+        setProvider(p);
+        setLmUrl(lm.url);
+        setLmModel(lm.model);
         setLoaded(true);
       });
     }, []),
@@ -46,6 +62,40 @@ export default function SettingsScreen() {
         },
       },
     ]);
+  }
+
+  async function handleProvider(p: ScanProvider) {
+    setProvider(p);
+    await saveProvider(p);
+  }
+
+  async function handleSaveLm() {
+    if (lmUrl.trim() === '') {
+      Alert.alert('網址未填', '請輸入 LM Studio 的網址，例如 http://192.168.1.10:1234');
+      return;
+    }
+    await saveLmStudio(lmUrl, lmModel);
+    const lm = await getLmStudio();
+    setLmUrl(lm.url);
+    setLmModel(lm.model);
+    Alert.alert('已儲存', '可以按「測試連線」確認連得到。');
+  }
+
+  async function handleTestLm() {
+    setBusy(true);
+    try {
+      const models = await testLmStudio(lmUrl);
+      Alert.alert(
+        '連線成功',
+        models.length > 0
+          ? `LM Studio 上的模型：\n${models.join('\n')}\n\n辨識需要支援圖片的模型（名稱常帶 VL 或 vision）。`
+          : '連得到，但還沒有載入任何模型。',
+      );
+    } catch (e) {
+      Alert.alert('連線失敗', e instanceof Error ? e.message : '發生未知錯誤');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleExport() {
@@ -103,39 +153,78 @@ export default function SettingsScreen() {
       <Stack.Screen options={{ title: '設定' }} />
 
       <Section title="豆袋辨識">
-        {!loaded ? null : apiKey && !editing ? (
+        <Segmented
+          value={provider}
+          onChange={handleProvider}
+          options={[
+            { label: 'Gemini（雲端）', value: 'gemini' },
+            { label: 'LM Studio（本機）', value: 'lmstudio' },
+          ]}
+        />
+
+        {loaded && provider === 'gemini' ? (
           <>
-            <ThemedText>Gemini API Key：已設定</ThemedText>
-            <ActionButton title="更換 API Key" variant="soft" onPress={() => setEditing(true)} />
-            <ActionButton title="清除 API Key" variant="danger" onPress={handleClear} />
+            {apiKey && !editing ? (
+              <>
+                <ThemedText>Gemini API Key：已設定</ThemedText>
+                <ActionButton title="更換 API Key" variant="soft" onPress={() => setEditing(true)} />
+                <ActionButton title="清除 API Key" variant="danger" onPress={handleClear} />
+              </>
+            ) : null}
+            {showForm ? (
+              <View style={{ gap: 10 }}>
+                <Field
+                  label="Gemini API Key"
+                  value={keyInput}
+                  onChangeText={setKeyInput}
+                  placeholder="AIza…"
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <ThemedText type="caption">
+                  到 aistudio.google.com 用 Google 帳號免費產生 Key，不用綁信用卡。
+                </ThemedText>
+                <ActionButton title="儲存 Key" onPress={handleSave} />
+                {editing ? (
+                  <ActionButton title="取消" variant="neutral" onPress={() => setEditing(false)} />
+                ) : null}
+              </View>
+            ) : null}
           </>
         ) : null}
 
-        {showForm ? (
+        {loaded && provider === 'lmstudio' ? (
           <View style={{ gap: 10 }}>
             <Field
-              label="Gemini API Key"
-              value={keyInput}
-              onChangeText={setKeyInput}
-              placeholder="AIza…"
-              secureTextEntry
+              label="LM Studio 網址"
+              value={lmUrl}
+              onChangeText={setLmUrl}
+              placeholder="http://192.168.1.10:1234"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+            />
+            <Field
+              label="模型名稱（可留空，用目前載入的模型）"
+              value={lmModel}
+              onChangeText={setLmModel}
+              placeholder="例如 qwen2.5-vl-7b-instruct"
               autoCapitalize="none"
               autoCorrect={false}
             />
             <ThemedText type="caption">
-              到 aistudio.google.com 用 Google 帳號免費產生 Key，不用綁信用卡。
+              在電腦的 LM Studio 開啟 Developer 分頁的伺服器，並打開「在區域網路提供服務」。網址填電腦在 Wi-Fi 上的 IP，電腦和手機要在同一個 Wi-Fi。模型必須支援圖片。
             </ThemedText>
-            <ActionButton title="儲存 Key" onPress={handleSave} />
-            {editing ? (
-              <ActionButton title="取消" variant="neutral" onPress={() => setEditing(false)} />
-            ) : null}
+            <ActionButton title="儲存" onPress={handleSaveLm} />
+            <ActionButton title="測試連線" variant="soft" disabled={busy} onPress={handleTestLm} />
           </View>
         ) : null}
       </Section>
 
       <Section title="資料備份與搬移">
         <ThemedText type="caption">
-          備份會把所有豆子、紀錄、器材和照片存成一個檔案，可以傳到雲端硬碟或通訊軟體，換手機或重裝後再匯入。不含 API Key。
+          備份會把所有豆子、紀錄、器材和照片存成一個檔案，可以傳到雲端硬碟或通訊軟體，換手機或重裝後再匯入。不含 API Key 和辨識設定。
         </ThemedText>
         <ActionButton title="匯出備份" variant="soft" disabled={busy} onPress={handleExport} />
         <ActionButton title="匯入備份（取代目前資料）" variant="neutral" disabled={busy} onPress={handleImport} />
@@ -143,7 +232,7 @@ export default function SettingsScreen() {
 
       <Section title="隱私說明">
         <ThemedText type="caption">
-          使用豆袋辨識時，照片會傳到 Google（Gemini）分析；免費層送出的內容可能被 Google 用來改進產品。API Key 只存在這支手機裡。沖煮紀錄、豆子和器材資料都只存在手機本機，不會上傳。
+          使用 Gemini 辨識時，照片會傳到 Google 分析；免費層送出的內容可能被 Google 用來改進產品，API Key 只存在這支手機裡。使用 LM Studio 時，照片只會傳到你自己的電腦，不會離開你的 Wi-Fi。沖煮紀錄、豆子和器材資料都只存在手機本機，不會上傳。
         </ThemedText>
       </Section>
     </ScreenScroll>

@@ -6,7 +6,7 @@ import { ActivityIndicator, Alert, View } from 'react-native';
 
 import { ActionButton, Field, OptionPicker, ScreenScroll, Section, useCardStyle } from '@/components/form';
 import { ThemedText } from '@/components/themed-text';
-import { getApiKey, scanBeanBag } from '@/lib/bean-scan';
+import { getScanConfig, scanBeanBag, type ScanConfig } from '@/lib/bean-scan';
 import {
   addBean,
   addPurchase,
@@ -152,13 +152,13 @@ export default function BeanScreen() {
   const savedRef = useRef(false);
 
   // 拍照辨識
-  const [apiKey, setApiKey] = useState<string | null>(null);
+  const [scanConfig, setScanConfig] = useState<ScanConfig | null>(null);
   const [scanning, setScanning] = useState(false);
 
   // 從設定頁回來時重新讀，才看得到剛存的 Key
   useFocusEffect(
     useCallback(() => {
-      getApiKey().then(setApiKey);
+      getScanConfig().then(setScanConfig);
     }, []),
   );
 
@@ -217,8 +217,8 @@ export default function BeanScreen() {
   }
 
   async function handleScan(source: PhotoSource) {
-    if (!apiKey) {
-      Alert.alert('需要 API Key', '第一次使用請先到「器材」分頁右上角的設定，貼上 Gemini API Key（可免費申請）。');
+    if (!scanConfig) {
+      Alert.alert('還沒設定辨識來源', '請先到「器具」分頁右上角的設定，選擇辨識來源並填好資料（Gemini API Key 或 LM Studio 網址）。');
       return;
     }
     const picked = await pickPhoto(source, { forAnalysis: true });
@@ -232,7 +232,7 @@ export default function BeanScreen() {
 
     setScanning(true);
     try {
-      const r = await scanBeanBag(picked.analysisBase64, apiKey);
+      const r = await scanBeanBag(picked.analysisBase64, scanConfig);
       // 只覆蓋「有讀到」的欄位，沒讀到的保留你原本填的
       const filled: string[] = [];
       if (r.origin) { setOrigin(r.origin); filled.push('產地'); }
@@ -438,10 +438,10 @@ export default function BeanScreen() {
           </>
         )}
 
-        {!apiKey ? (
+        {!scanConfig ? (
           <View style={{ gap: 8 }}>
             <ThemedText type="caption">
-              辨識功能需要先設定 Gemini API Key（免費申請）。
+              辨識功能需要先到設定選擇辨識來源（Gemini 或自己的 LM Studio）。
             </ThemedText>
             <ActionButton title="前往設定" variant="soft" onPress={() => router.push('/settings' as Href)} />
           </View>
