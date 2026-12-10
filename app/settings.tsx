@@ -214,7 +214,7 @@ export default function SettingsScreen() {
               autoCorrect={false}
             />
             <ThemedText type="caption">
-              在電腦的 LM Studio 開啟 Developer 分頁的伺服器，並打開「在區域網路提供服務」。網址填電腦在 Wi-Fi 上的 IP，電腦和手機要在同一個 Wi-Fi。模型必須支援圖片。
+              在電腦的 LM Studio 的 Model Server 頁面啟動伺服器，並打開 Server Settings 裡的「Serve on Local Network」。網址填電腦在 Wi-Fi 上的 IP，電腦和手機要在同一個 Wi-Fi。模型必須支援圖片。
             </ThemedText>
             <ActionButton title="儲存" onPress={handleSaveLm} />
             <ActionButton title="測試連線" variant="soft" disabled={busy} onPress={handleTestLm} />
