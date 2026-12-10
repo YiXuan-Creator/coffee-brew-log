@@ -212,7 +212,8 @@ async function callLmStudio(
           },
         ],
         temperature: 0,
-        max_tokens: 1024,
+        // 有「思考」功能的模型（例如 Gemma 4）思考用掉的字數也算在上限內，上限太小答案會被截斷
+        max_tokens: 4096,
         stream: false,
       }),
       signal: controller.signal,
